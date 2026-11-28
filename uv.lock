@@ -498,8 +498,8 @@ wheels = [
 
 [[package]]
 name = "create-benchmark-service"
-version = "0.57.0"
-source = { git = "https://github.com/vals-ai/create-benchmark-service.git?rev=bd0d7d075eb8f53fa9624641a853a48906bc1479#bd0d7d075eb8f53fa9624641a853a48906bc1479" }
+version = "0.78.2"
+source = { git = "https://github.com/vals-ai/Valkyrie.git?subdirectory=packages%2Fcreate-benchmark-service&tag=vals-benchmark-service-v0.1.0#89dff04063329b08c2d3824a53b1f7cd386575c8" }
 dependencies = [
     { name = "aiodocker" },
     { name = "certifi" },
@@ -507,6 +507,7 @@ dependencies = [
     { name = "daytona" },
     { name = "daytona-api-client-async" },
     { name = "fastapi", extra = ["standard-no-fastapi-cloud-cli"] },
+    { name = "grpclib" },
     { name = "httpx" },
     { name = "jinja2" },
     { name = "modal" },
@@ -521,8 +522,6 @@ dependencies = [
 [package.optional-dependencies]
 vals-ai = [
     { name = "boto3" },
-    { name = "cachetools" },
-    { name = "descope" },
     { name = "sentry-sdk", extra = ["fastapi"] },
 ]
 
@@ -2045,6 +2044,7 @@ dependencies = [
     { name = "boto3" },
     { name = "create-benchmark-service", extra = ["vals-ai"] },
     { name = "tenacity" },
+    { name = "vals-benchmark-service" },
 ]
 
 [package.dev-dependencies]
@@ -2058,8 +2058,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.34" },
-    { name = "create-benchmark-service", extras = ["vals-ai"], git = "https://github.com/vals-ai/create-benchmark-service.git?rev=bd0d7d075eb8f53fa9624641a853a48906bc1479" },
+    { name = "create-benchmark-service", extras = ["vals-ai"], git = "https://github.com/vals-ai/Valkyrie.git?subdirectory=packages%2Fcreate-benchmark-service&tag=cbs-v0.78.2" },
     { name = "tenacity", specifier = ">=9.1.4" },
+    { name = "vals-benchmark-service", git = "https://github.com/vals-ai/Valkyrie.git?subdirectory=packages%2Fvals-benchmark-service&tag=vals-benchmark-service-v0.1.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2196,6 +2197,16 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/37/945b4ca0ac27e3dc4952642d4c900edd030b3da6c9634875af6e13ae80e5/uvloop-0.22.1-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b91328c72635f6f9e0282e4a57da7470c7350ab1c9f48546c0f2866205349d21", size = 4467065, upload-time = "2025-10-16T22:16:58.206Z" },
     { url = "https://files.pythonhosted.org/packages/97/cc/48d232f33d60e2e2e0b42f4e73455b146b76ebe216487e862700457fbf3c/uvloop-0.22.1-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:daf620c2995d193449393d6c62131b3fbd40a63bf7b307a1527856ace637fe88", size = 4328384, upload-time = "2025-10-16T22:16:59.36Z" },
     { url = "https://files.pythonhosted.org/packages/e4/16/c1fd27e9549f3c4baf1dc9c20c456cd2f822dbf8de9f463824b0c0357e06/uvloop-0.22.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:6cde23eeda1a25c75b2e07d39970f3374105d5eafbaab2a4482be82f272d5a5e", size = 4296730, upload-time = "2025-10-16T22:17:00.744Z" },
+]
+
+[[package]]
+name = "vals-benchmark-service"
+version = "0.1.0"
+source = { git = "https://github.com/vals-ai/Valkyrie.git?subdirectory=packages%2Fvals-benchmark-service&tag=vals-benchmark-service-v0.1.0#89dff04063329b08c2d3824a53b1f7cd386575c8" }
+dependencies = [
+    { name = "cachetools" },
+    { name = "create-benchmark-service", extra = ["vals-ai"] },
+    { name = "descope" },
 ]
 
 [[package]]
