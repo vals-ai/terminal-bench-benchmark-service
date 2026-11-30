@@ -36,7 +36,7 @@ from benchmark_service.schemas import (
 )
 from benchmark_service.utils import stream_command
 from benchmark_service.v1_schemas import V1Task
-from benchmark_service.vals import ValsBenchmarkService
+from vals_benchmark_service import ValsBenchmarkService
 from pydantic import ValidationError, model_validator
 
 from terminal_bench_benchmark_service import eval_resume, isolated_verifier
