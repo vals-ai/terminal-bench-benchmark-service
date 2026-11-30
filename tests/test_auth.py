@@ -2,7 +2,7 @@ import asyncio
 import json
 
 import pytest
-from benchmark_service.vals import auth
+from vals_benchmark_service import auth
 
 from terminal_bench_benchmark_service.benchmark_service import TerminalBenchBenchmark
 
