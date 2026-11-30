@@ -35,7 +35,7 @@ test: ## Run tests
 	uv run pytest
 
 docker-build: ## Build Docker image
-	docker build -t benchmark-service:latest .
+	docker build --ssh default -t benchmark-service:latest .
 
 docker-run: ## Run Docker container
 	docker run -p 8001:8001 benchmark-service:latest
