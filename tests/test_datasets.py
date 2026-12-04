@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 from benchmark_service import ComposeSource
+from benchmark_service.sandbox.daytona_v2 import DaytonaV2ProviderConfig, DaytonaV2SandboxProvider
+from benchmark_service.schemas import EvaluateResponseRequest
 from benchmark_service.v1_schemas import V1Task
 
 from scripts.import_tbench4_release import ECR_REPOSITORY, build_manifest
@@ -108,6 +110,29 @@ def test_tbench4_does_not_silently_cap_non_daytona_resources(
             "terminal-bench-4.0",
             {"cpus": 1, "memory_mb": 1024, "storage_mb": 4000 * 1024},
         )
+
+
+def test_tbench4_caps_daytona_v2_resources_like_daytona(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = EvaluateResponseRequest.model_validate(
+        {
+            "task_id": "jax-speedrun-gpu",
+            "dataset": "terminal-bench-4.0",
+            "response": "",
+            "sandbox_provider": {"type": "daytona_v2", "DAYTONA_V2_API_KEY": "x"},
+        }
+    )
+    assert isinstance(request.sandbox_provider, DaytonaV2ProviderConfig)
+
+    benchmark = asyncio.run(TerminalBenchBenchmark.create())
+    provider = object.__new__(DaytonaV2SandboxProvider)
+    monkeypatch.setattr(service_module, "_request_sandbox_provider", lambda: provider)
+
+    resources = benchmark._sandbox_resources(  # pyright: ignore[reportPrivateUsage]
+        "jax-speedrun-gpu",
+        "terminal-bench-4.0",
+        {"cpus": 32, "memory_mb": 1024, "storage_mb": 4000 * 1024},
+    )
+    assert (resources.vcpu, resources.disk) == (service_module.MAX_DAYTONA_VCPU, service_module.MAX_DAYTONA_DISK_GB)
 
 
 @pytest.mark.parametrize("dataset", ["terminal-bench-4.0", "terminal-bench-4.1"])

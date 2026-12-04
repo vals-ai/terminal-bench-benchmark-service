@@ -23,6 +23,7 @@ from benchmark_service.sandbox import (
     SandboxProvider,
 )
 from benchmark_service.sandbox.daytona import DaytonaSandboxProvider
+from benchmark_service.sandbox.daytona_v2 import DaytonaV2SandboxProvider
 from benchmark_service.schemas import (
     EvaluateResponseRequest,
     FinalScoreResult,
@@ -36,7 +37,7 @@ from benchmark_service.schemas import (
 )
 from benchmark_service.utils import stream_command
 from benchmark_service.v1_schemas import V1Task
-from benchmark_service.vals import ValsBenchmarkService
+from vals_benchmark_service import ValsBenchmarkService
 from pydantic import ValidationError, model_validator
 
 from terminal_bench_benchmark_service import eval_resume, isolated_verifier
@@ -552,7 +553,7 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
         resources = OverrideResources.model_validate(resource_data)
         is_manifest_dataset = self._dataset_spec(dataset).image_manifest is not None
         provider = _request_sandbox_provider()
-        is_daytona = provider is None or isinstance(provider, DaytonaSandboxProvider)
+        is_daytona = provider is None or isinstance(provider, (DaytonaSandboxProvider, DaytonaV2SandboxProvider))
         exceeds_daytona_limits = resources.vcpu > MAX_DAYTONA_VCPU or resources.disk > MAX_DAYTONA_DISK_GB
         if is_manifest_dataset and not is_daytona and exceeds_daytona_limits:
             provider_name = type(provider).__name__
