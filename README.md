@@ -95,3 +95,12 @@ make lint      # run lint checks
 make typecheck # run type checks
 make install-submodules # Install the datasets
 ```
+
+
+## Dataset version pinning
+
+Terminal-Bench hashes the packaged tasks and the image manifest, including the grading inputs.
+Tracker resolves and saves this snapshot ID when a new run starts.
+
+A deployment serves the snapshot packaged in its image. Before releasing changed
+data, retain the previous snapshot and route retries with its version ID to it.

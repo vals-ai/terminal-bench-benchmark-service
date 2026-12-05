@@ -9,6 +9,7 @@ from benchmark_service import ComposeSource
 from benchmark_service.sandbox.daytona_v2 import DaytonaV2ProviderConfig, DaytonaV2SandboxProvider
 from benchmark_service.schemas import EvaluateResponseRequest
 from benchmark_service.v1_schemas import V1Task
+from fastapi import HTTPException
 
 from scripts.import_tbench4_release import ECR_REPOSITORY, build_manifest
 import terminal_bench_benchmark_service.benchmark_service as service_module
@@ -211,3 +212,19 @@ def test_legacy_task_policies_preserve_download_requirements(dataset: str) -> No
     assert "www.povray.org" in archive_task.egress.run
     assert "*" not in archive_task.egress.run
     assert "astral.sh" in archive_task.egress.evaluation
+
+
+def test_dataset_version_resolves_without_a_selector() -> None:
+    async def check() -> None:
+        benchmark = await TerminalBenchBenchmark.create()
+        assert benchmark.supports_dataset_version_selection("terminal-bench-4.0")
+        async with benchmark.open_dataset_version("terminal-bench-4.0", None) as default:
+            assert default.id.startswith("sha256:")
+            async with benchmark.open_dataset_version("default", default.id) as alias:
+                assert alias.id == default.id
+        with pytest.raises(HTTPException) as error:
+            async with benchmark.open_dataset_version("terminal-bench-4.0", "stale-release"):
+                pytest.fail("An unavailable revision was accepted")
+        assert error.value.status_code == 404
+
+    asyncio.run(check())

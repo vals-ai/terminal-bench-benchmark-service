@@ -7,6 +7,7 @@ import shlex
 import tomllib
 import uuid
 from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
@@ -25,6 +26,7 @@ from benchmark_service.sandbox import (
 from benchmark_service.sandbox.daytona import DaytonaSandboxProvider
 from benchmark_service.sandbox.daytona_v2 import DaytonaV2SandboxProvider
 from benchmark_service.schemas import (
+    DatasetVersion,
     EvaluateResponseRequest,
     FinalScoreResult,
     Resources,
@@ -37,11 +39,13 @@ from benchmark_service.schemas import (
 )
 from benchmark_service.utils import stream_command
 from benchmark_service.v1_schemas import V1Task
+from fastapi import HTTPException
 from vals_benchmark_service import ValsBenchmarkService
 from pydantic import ValidationError, model_validator
 
 from terminal_bench_benchmark_service import eval_resume, isolated_verifier
 from terminal_bench_benchmark_service.codex_mcp import configure_codex_mcp_servers
+from terminal_bench_benchmark_service.dataset_snapshot import dataset_snapshot_id
 from terminal_bench_benchmark_service.egress import task_egress
 from terminal_bench_benchmark_service.compose_runtime import (
     THREAD_LIMIT_VARIABLE,
@@ -358,6 +362,26 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
 
         return score
 
+    def supports_dataset_version_selection(self, dataset: str) -> bool:
+        return dataset in self.datasets
+
+    @asynccontextmanager
+    async def open_dataset_version(self, dataset: str, version: str | None) -> AsyncGenerator[DatasetVersion, None]:
+        spec = self._dataset_spec(dataset)
+        async with self._dataset_snapshot_lock:
+            if spec not in self._dataset_snapshots:
+                files = {"image-manifest": spec.image_manifest} if spec.image_manifest else {}
+                policy = json.dumps(
+                    [spec.nested, spec.grades_in_separate_sandbox, spec.regrades_from]
+                )
+                self._dataset_snapshots[spec] = await asyncio.to_thread(
+                    dataset_snapshot_id, {"tasks": spec.tasks_root}, files, policy
+                )
+            snapshot = self._dataset_snapshots[spec]
+        if version is not None and version != snapshot:
+            raise HTTPException(status_code=404, detail="Dataset version is unavailable on this service deployment")
+        yield DatasetVersion(id=snapshot, label=f"{dataset} · {snapshot[7:19]}")
+
     async def load_datasets(self) -> dict[str, dict[str, Any]]:
         """Load the benchmark datasets."""
         # Datasets that share an on-disk path are loaded once and shared by reference
@@ -366,6 +390,8 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
         datasets: dict[str, dict[str, Any]] = {}
         self._task_paths = {}
         self._image_manifests = {}
+        self._dataset_snapshots: dict[DatasetSpec, str] = {}
+        self._dataset_snapshot_lock = asyncio.Lock()
 
         for name, spec in self._DATASETS.items():
             location = spec.tasks_root
