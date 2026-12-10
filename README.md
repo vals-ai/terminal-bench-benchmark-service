@@ -28,6 +28,11 @@ The service loads Terminal-Bench datasets from git submodules under `datasets/`.
 | `terminal-bench-4.1` | `datasets/terminal-bench-4.1/tasks` | flat |
 
 Requests that omit `dataset` use `default`, which aliases `terminal-bench-4.0`.
+
+For new official TB4 runs, use the Tracker-native dataset: pass
+`--dataset terminal-bench/4.0@2` without `--benchmark`. Verify the revision on
+the target Tracker first. The dataset names above describe this service's API,
+not the official launch path.
 The explicit `terminal-bench-2.0` and `terminal-bench-2.1` names remain available
 for callers that need the published 2.x datasets.
 
