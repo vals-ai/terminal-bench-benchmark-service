@@ -342,6 +342,15 @@ def test_uid_range_fix_keeps_the_worker_uid_inside_the_sandbox_id_map(
     subprocess.run(["sh", "-c", command.replace(path, str(grader))], check=True)
     assert grader.read_text() == f"import secrets\n{fixed}"
 
+    datasets = Path(__file__).resolve().parents[1] / "datasets"
+    original = (datasets / "terminal-bench-4.1" / "tasks" / task / path.lstrip("/")).read_text()
+    dockerfile = (datasets / "images" / f"{task}-verifier.Dockerfile").read_text()
+    build_step = next(step.removeprefix("RUN ") for step in dockerfile.splitlines() if step.startswith("RUN "))
+    assert line in original
+    grader.write_text(original)
+    subprocess.run(["sh", "-c", build_step.replace(path, str(grader))], check=True)
+    assert grader.read_text() == original.replace(line, fixed)
+
     grader.unlink()
     subprocess.run(["sh", "-c", command.replace(path, str(grader))], check=True)
     assert isolated_verifier.uid_range_fix_command("formal-crypto") is None
