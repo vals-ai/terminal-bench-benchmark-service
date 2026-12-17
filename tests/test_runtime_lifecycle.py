@@ -105,12 +105,29 @@ def test_compose_setup_passes_the_task_agent_user_to_the_runtime(
 
     monkeypatch.setattr(service_module, "start_compose_runtime", fake_start)
     for dataset in ("terminal-bench-4.0", "terminal-bench-4.1"):
-        _ = asyncio.run(_drain(benchmark.setup_task("fp8-rmsnorm-gemm", FakeSandbox(), dataset=dataset)))
+        users.clear()
+        flat_sandbox = FakeSandbox()
+        _ = asyncio.run(_drain(benchmark.setup_task("fp8-rmsnorm-gemm", flat_sandbox, dataset=dataset)))
         _ = asyncio.run(_drain(benchmark.setup_task("ctr-optimization", FakeSandbox(), dataset=dataset)))
-        assert users == {
-            "fp8-rmsnorm-gemm": "agent" if dataset == "terminal-bench-4.1" else None,
-            "ctr-optimization": None,
-        }
+        if dataset == "terminal-bench-4.1":
+            assert users == {"fp8-rmsnorm-gemm": "agent", "ctr-optimization": None}
+        else:
+            assert users == {"ctr-optimization": None}
+            assert any("mkdir -p /bundle /logs/agent" in cmd for cmd in flat_sandbox.commands)
+            assert any("OMP_NUM_THREADS" in cmd for cmd in flat_sandbox.commands)
+
+
+def test_list_cache_images_includes_flat_tasks_verifiers_and_dind() -> None:
+    from scripts.list_cache_images import collect_cache_images
+    from terminal_bench_benchmark_service.compose_runtime import DIND_IMAGE
+
+    images = collect_cache_images("terminal-bench-4.1", ecr_registry="123456789012.dkr.ecr.us-east-1.amazonaws.com")
+    assert DIND_IMAGE in images
+    assert all("@sha256:" in image for image in images)
+    ecr_images = [img for img in images if img.startswith("123456789012.dkr.ecr.us-east-1.amazonaws.com/")]
+    verifier_images = [img for img in images if img.startswith("harborframework/terminal-bench:")]
+    assert len(ecr_images) == 54
+    assert len(verifier_images) == 66
 
 
 async def _drain(stream: AsyncGenerator[Any, None]) -> list[Any]:

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import functools
 import json
+import os
 import re
 import shlex
 import time
@@ -27,6 +29,8 @@ _ECR_PASSWORD_FILE = "/tmp/ecr-password"
 # The region egress.py allows ECR hosts in.
 _ECR_REGION = "us-east-1"
 _DIND_IMAGE = "docker:28.3.3-dind@sha256:a56b3bdde89315ed2cc0e4906e582b5033d93bf20d9cb9510c2cdd4e7f7690b1"
+DIND_IMAGE = _DIND_IMAGE
+PREPARE_MAIN_DIRS = "mkdir -p /bundle /logs/agent /logs/verifier /logs/terminus2 && chmod -R a+rwX /bundle /logs"
 _DOCKERD_LOG = "/var/log/dockerd.log"
 _DOCKERD_RESTARTS = 1
 _DOCKER_READY_TIMEOUT_SECONDS = 300.0
@@ -155,8 +159,7 @@ async def start_compose_runtime(
     # Log out only once `up` has pulled the `pull_policy: always` sidecars. The agent must never run with
     # registry credentials, so a failed logout fails setup.
     await _run(sandbox, f"docker logout {registry}", timeout=30)
-    prepare_main = "mkdir -p /bundle /logs/agent /logs/verifier /logs/terminus2 && chmod -R a+rwX /bundle /logs"
-    await _run(sandbox, f"{compose} exec -T -u 0 main sh -lc {shlex.quote(prepare_main)}", timeout=60)
+    await _run(sandbox, f"{compose} exec -T -u 0 main sh -lc {shlex.quote(PREPARE_MAIN_DIRS)}", timeout=60)
     await _run(sandbox, f"{compose} exec -T -u 0 main sh -lc {shlex.quote(INSTALL_TERMINAL_TOOLS)}", timeout=timeout)
     await _run(sandbox, f"{compose} exec -T main true", timeout=_readiness_timeout(resources))
 
@@ -194,6 +197,20 @@ async def stop_compose_main(task_id: str, sandbox: Sandbox) -> None:
     )
     if result.exit_code != 0:
         raise RuntimeError(f"Could not stop Terminal-Bench main service: {result.output[-1000:]}")
+
+
+@functools.lru_cache(maxsize=1)
+def _cached_ecr_registry() -> str:
+    registry, _ = _ecr_credentials()
+    return registry
+
+
+def ecr_registry() -> str:
+    """Return this AWS account's ECR registry hostname for TB4 task images."""
+    override = os.environ.get("TB4_ECR_REGISTRY")
+    if override:
+        return override.strip().rstrip("/")
+    return _cached_ecr_registry()
 
 
 def _ecr_credentials() -> tuple[str, str]:

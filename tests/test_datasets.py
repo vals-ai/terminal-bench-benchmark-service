@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from benchmark_service import ComposeSource
+from benchmark_service import ComposeSource, ImageSource
 from benchmark_service.sandbox.daytona_v2 import DaytonaV2ProviderConfig, DaytonaV2SandboxProvider
 from benchmark_service.schemas import EvaluateResponseRequest
 from benchmark_service.v1_schemas import V1Task
@@ -59,19 +59,22 @@ def test_terminal_bench_4_uses_pinned_images_and_preserves_resources() -> None:
     benchmark = asyncio.run(TerminalBenchBenchmark.create())
 
     default_task = asyncio.run(benchmark.retrieve_task("atrx-vep-crispr"))
-    assert isinstance(default_task.source, ComposeSource)
+    assert isinstance(default_task.source, ImageSource)
+    assert default_task.source.image.endswith(
+        benchmark._task_image("atrx-vep-crispr", "terminal-bench-4.0")  # type: ignore[reportPrivateUsage]
+    )
     assert benchmark._task_image("atrx-vep-crispr", "terminal-bench-4.0").startswith(  # type: ignore[reportPrivateUsage]
         f"{ECR_REPOSITORY}:"
     )
     assert default_task.cwd == "/app"
-    assert "*.dkr.ecr.us-east-1.amazonaws.com" in default_task.egress.setup_task
+    assert "*.dkr.ecr.us-east-1.amazonaws.com" not in default_task.egress.setup_task
     assert not any("docker.io" in host for host in default_task.egress.setup_task)
     assert "model-gateway.vals.ai" in default_task.egress.run
     assert {"*.cursor.sh", "*.cursorapi.com", "downloads.cursor.com"} <= set(default_task.egress.run)
     assert default_task.egress.evaluation == []
 
     task = asyncio.run(benchmark.retrieve_task("atrx-vep-crispr", dataset="terminal-bench-4.0"))
-    assert isinstance(task.source, ComposeSource)
+    assert isinstance(task.source, ImageSource)
     task_image = benchmark._task_image("atrx-vep-crispr", "terminal-bench-4.0")  # type: ignore[reportPrivateUsage]
     assert task_image.startswith(f"{ECR_REPOSITORY}:")
     assert "@sha256:" in task_image
@@ -142,7 +145,9 @@ def test_terminal_bench_4_retrieves_every_task_and_preserves_runtime_features(da
     task_ids = sorted(benchmark.datasets[dataset])
     responses = [asyncio.run(benchmark.retrieve_task(task_id, dataset=dataset)) for task_id in task_ids]
     assert len(responses) == 66
-    assert all(isinstance(response.source, ComposeSource) for response in responses)
+    assert all(isinstance(response.source, (ComposeSource, ImageSource)) for response in responses)
+    compose_count = sum(isinstance(response.source, ComposeSource) for response in responses)
+    assert compose_count == (12 if dataset == "terminal-bench-4.1" else 11)
     manifest = benchmark._image_manifest(dataset)  # pyright: ignore[reportPrivateUsage]
     assert manifest["dataset"] == dataset
     assert all(
@@ -153,9 +158,11 @@ def test_terminal_bench_4_retrieves_every_task_and_preserves_runtime_features(da
     compose_response = asyncio.run(benchmark.retrieve_task("ctr-optimization", dataset="terminal-bench-4.0"))
     assert isinstance(compose_response.source, ComposeSource)
     assert "runtime.json" in compose_response.source.compose_command
+    assert "*.dkr.ecr.us-east-1.amazonaws.com" in compose_response.egress.setup_task
 
     image_response = asyncio.run(benchmark.retrieve_task("atrx-vep-crispr", dataset="terminal-bench-4.0"))
-    assert isinstance(image_response.source, ComposeSource)
+    assert isinstance(image_response.source, ImageSource)
+    assert image_response.source.image.startswith("123456789012.dkr.ecr.us-east-1.amazonaws.com/")
 
     assert benchmark._gradeable_artifacts("shadow-relay", "terminal-bench-4.0")  # pyright: ignore[reportPrivateUsage]
     artifacts = benchmark._gradeable_artifacts("vba-userform-port", "terminal-bench-4.0")  # pyright: ignore[reportPrivateUsage]

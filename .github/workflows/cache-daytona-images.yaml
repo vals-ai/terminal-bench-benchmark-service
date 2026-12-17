@@ -1,0 +1,66 @@
+name: Cache Daytona Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: Dataset whose digest-pinned images should be cached
+        type: choice
+        options:
+          - terminal-bench-4.1
+          - terminal-bench-4.0
+        default: terminal-bench-4.1
+      ecr_registry:
+        description: ECR registry hostname (for example 123456789012.dkr.ecr.us-east-1.amazonaws.com)
+        type: string
+        required: true
+      daytona_provider:
+        description: Target Daytona cache backend
+        type: choice
+        options:
+          - v2
+          - v0
+          - both
+        default: v2
+      daytona_regions:
+        description: Comma-separated Daytona regions to prewarm
+        type: string
+        default: us
+
+jobs:
+  list-images:
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: List digest-pinned dataset images
+        id: list
+        env:
+          TB4_ECR_REGISTRY: ${{ inputs.ecr_registry }}
+        run: |
+          images=$(uv run python scripts/list_cache_images.py \
+            --dataset "${{ inputs.dataset }}" \
+            --ecr-registry "${{ inputs.ecr_registry }}")
+          {
+            echo "images<<EOF"
+            echo "$images"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  cache-daytona-images:
+    needs: list-images
+    if: needs.list-images.outputs.images != ''
+    uses: vals-ai/benchmark-services-registry/.github/workflows/cache-daytona-images.yml@dev
+    with:
+      images: ${{ needs.list-images.outputs.images }}
+      provider: ${{ inputs.daytona_provider }}
+      regions: ${{ inputs.daytona_regions }}
+    secrets:
+      DAYTONA_API_KEY: ${{ secrets.DAYTONA_API_KEY }}
+      DAYTONA_V2_API_KEY: ${{ secrets.DAYTONA_V2_API_KEY }}
