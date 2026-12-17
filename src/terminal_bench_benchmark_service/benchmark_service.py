@@ -44,9 +44,12 @@ from terminal_bench_benchmark_service import eval_resume, isolated_verifier
 from terminal_bench_benchmark_service.codex_mcp import configure_codex_mcp_servers
 from terminal_bench_benchmark_service.egress import task_egress
 from terminal_bench_benchmark_service.compose_runtime import (
+    INSTALL_TERMINAL_TOOLS,
+    PREPARE_MAIN_DIRS,
     THREAD_LIMIT_VARIABLE,
     compose_runtime_source,
     compose_service_sandbox,
+    ecr_registry,
     start_compose_runtime,
     stop_compose_main,
     stop_compose_runtime,
@@ -541,11 +544,38 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
             images[service] = image
         return images
 
+    @staticmethod
+    def _dockerfile_has_non_root_user(dockerfile: Path) -> bool:
+        if not dockerfile.is_file():
+            return False
+        final_user: str | None = None
+        for raw_line in dockerfile.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(None, 1)
+            if len(parts) == 2 and parts[0].upper() == "USER":
+                final_user = parts[1].strip().split(":", 1)[0]
+        return final_user is not None and final_user not in ("root", "0")
+
     def _compose_source(self, task_id: str, dataset: str | None) -> ComposeSource | None:
         if self._dataset_spec(dataset).image_manifest is None:
             return None
         sidecars = self._compose_sidecar_images(task_id, dataset)
+        task = self.get_dataset(dataset)[task_id]
+        agent_user = task.get("task_definition", {}).get("agent", {}).get("user")
+        env_dir = self._task_dir(task_id, dataset) / "environment"
+        has_compose_file = (env_dir / "docker-compose.yaml").is_file()
+        has_non_root_user = self._dockerfile_has_non_root_user(env_dir / "Dockerfile")
+        if not sidecars and not has_compose_file and not agent_user and not has_non_root_user:
+            return None
         return compose_runtime_source(task_id, self._task_image(task_id, dataset), sidecars)
+
+    def _direct_image_source(self, task_id: str, dataset: str | None) -> ImageSource:
+        image = self._task_image(task_id, dataset)
+        if self._dataset_spec(dataset).image_manifest is not None:
+            image = f"{ecr_registry()}/{image}"
+        return ImageSource(image=image)
 
     def _sandbox_resources(
         self, task_id: str, dataset: str | None, resource_data: Mapping[str, Any]
@@ -622,9 +652,6 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
         # Validate resources are correctly set
         resources = self._sandbox_resources(task_id, dataset, environment)
 
-        # Terminal-Bench 2.x tasks name a published image; datasets that ship only
-        # a Dockerfile resolve their pinned image through the dataset manifest.
-        formatted_docker_image = self._task_image(task_id, dataset)
         runtime_source = self._compose_source(task_id, dataset)
 
         agent_config: dict[str, Any] = task_def.get("agent", {})
@@ -636,12 +663,16 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
         agent_timeout: float = agent_timeout_value
 
         return RetrieveTaskResponse(
-            source=runtime_source or ImageSource(image=formatted_docker_image),
+            source=runtime_source or self._direct_image_source(task_id, dataset),
             problem_path="/tmp/problem_statement.md",
             cwd=self._task_cwd(task_id, dataset),
             agent_timeout=agent_timeout,
             resources=resources,
-            egress=task_egress(task_id, separate_verifier=self._dataset_spec(dataset).grades_in_separate_sandbox),
+            egress=task_egress(
+                task_id,
+                separate_verifier=self._dataset_spec(dataset).grades_in_separate_sandbox,
+                uses_compose=runtime_source is not None,
+            ),
         )
 
     async def setup_task(
@@ -676,6 +707,26 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
                     task.get("task_definition", {}).get("agent", {}).get("user"),
                 )
                 sandbox = ComposeSandbox(sandbox, runtime_source)
+            elif self._dataset_spec(dataset).image_manifest is not None:
+                environment = dict(task.get("task_definition", {}).get("environment", {}))
+                resources = self._sandbox_resources(task_id, dataset, environment)
+                omp_threads = thread_limit(resources.vcpu)
+                await with_retry(sandbox, lambda: sandbox.exec(PREPARE_MAIN_DIRS, timeout=60))
+                await with_retry(sandbox, lambda: sandbox.exec(INSTALL_TERMINAL_TOOLS, timeout=600))
+                await with_retry(
+                    sandbox,
+                    lambda: sandbox.exec(
+                        f'if [ -z "${{{THREAD_LIMIT_VARIABLE}:-}}" ]; then '
+                        f'if [ -w /etc/environment ]; then grep -q "{THREAD_LIMIT_VARIABLE}" /etc/environment '
+                        f'|| echo "{THREAD_LIMIT_VARIABLE}={omp_threads}" >> /etc/environment; fi; '
+                        f'if [ -w /etc/bash.bashrc ]; then grep -q "{THREAD_LIMIT_VARIABLE}" /etc/bash.bashrc '
+                        f'|| echo "export {THREAD_LIMIT_VARIABLE}={omp_threads}" >> /etc/bash.bashrc; fi; '
+                        f'if [ -n "${{HOME:-}}" ] && [ -w "$HOME" ]; then touch "$HOME/.bashrc"; '
+                        f'grep -q "{THREAD_LIMIT_VARIABLE}" "$HOME/.bashrc" '
+                        f'|| echo "export {THREAD_LIMIT_VARIABLE}={omp_threads}" >> "$HOME/.bashrc"; fi; '
+                        "fi"
+                    ),
+                )
 
             mcp_servers = task.get("task_definition", {}).get("environment", {}).get("mcp_servers", [])
             if await configure_codex_mcp_servers(sandbox, mcp_servers):

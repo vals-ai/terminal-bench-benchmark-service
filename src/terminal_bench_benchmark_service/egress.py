@@ -48,14 +48,15 @@ COMPOSE_HOSTS = [
 ]
 
 
-def task_egress(task_id: str, *, separate_verifier: bool) -> BenchmarkEgressPlan:
+def task_egress(task_id: str, *, separate_verifier: bool, uses_compose: bool = True) -> BenchmarkEgressPlan:
     package_hosts = APT_HOSTS + PYTHON_HOSTS + GITHUB_HOSTS + ["astral.sh"]
     run_hosts = MODEL_HOSTS + package_hosts
     if separate_verifier:
         cuda_hosts = ["developer.download.nvidia.com"] if task_id in {"fp8-rmsnorm-gemm", "jax-speedrun-gpu"} else []
         npm_hosts = ["registry.npmjs.org"] if task_id == "medical-claims-processing" else []
+        compose_hosts = COMPOSE_HOSTS if uses_compose else []
         return BenchmarkEgressPlan(
-            setup_task=COMPOSE_HOSTS + APT_HOSTS + cuda_hosts + npm_hosts,
+            setup_task=compose_hosts + APT_HOSTS + cuda_hosts + npm_hosts,
             run=sorted(set(run_hosts + ["registry.npmjs.org"] + cuda_hosts)),
             # This covers artifact collection in the original sandbox, not the child verifier.
             evaluation=[],
