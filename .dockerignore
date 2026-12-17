@@ -42,12 +42,14 @@ datasets/terminal-bench-4.1/**/tests/
 !datasets/terminal-bench-4/**/environment/
 datasets/terminal-bench-4/**/environment/*
 !datasets/terminal-bench-4/**/environment/docker-compose.yaml
+!datasets/terminal-bench-4/**/environment/Dockerfile
 !datasets/terminal-bench-4.1/
 !datasets/terminal-bench-4.1/tasks/
 !datasets/terminal-bench-4.1/tasks/**/
 !datasets/terminal-bench-4.1/**/environment/
 datasets/terminal-bench-4.1/**/environment/*
 !datasets/terminal-bench-4.1/**/environment/docker-compose.yaml
+!datasets/terminal-bench-4.1/**/environment/Dockerfile
 # The broad task-directory re-inclusions above would otherwise undo these
 # source exclusions for TBench4.
 datasets/terminal-bench-4/**/tests/
