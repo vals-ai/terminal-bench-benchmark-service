@@ -112,9 +112,18 @@ def test_compose_setup_passes_the_task_agent_user_to_the_runtime(
         if dataset == "terminal-bench-4.1":
             assert users == {"fp8-rmsnorm-gemm": "agent", "ctr-optimization": None}
         else:
-            assert users == {"ctr-optimization": None}
-            assert any("mkdir -p /bundle /logs/agent" in cmd for cmd in flat_sandbox.commands)
-            assert any("OMP_NUM_THREADS" in cmd for cmd in flat_sandbox.commands)
+            assert users == {"fp8-rmsnorm-gemm": None, "ctr-optimization": None}
+
+    direct_sandbox = FakeSandbox()
+    _ = asyncio.run(_drain(benchmark.setup_task("coq-block-bound", direct_sandbox, dataset="terminal-bench-4.1")))
+    assert any("mkdir -p /bundle /logs/agent" in cmd for cmd in direct_sandbox.commands)
+    assert any("OMP_NUM_THREADS" in cmd for cmd in direct_sandbox.commands)
+
+
+def test_non_root_dockerfile_tasks_keep_compose_source(benchmark: TerminalBenchBenchmark) -> None:
+    for task_id in ("rs-archive-clone", "risk-scorer-replay"):
+        response = asyncio.run(benchmark.retrieve_task(task_id, dataset="terminal-bench-4.1"))
+        assert isinstance(response.source, ComposeSource)
 
 
 def test_list_cache_images_includes_flat_tasks_verifiers_and_dind() -> None:
@@ -126,7 +135,7 @@ def test_list_cache_images_includes_flat_tasks_verifiers_and_dind() -> None:
     assert all("@sha256:" in image for image in images)
     ecr_images = [img for img in images if img.startswith("123456789012.dkr.ecr.us-east-1.amazonaws.com/")]
     verifier_images = [img for img in images if img.startswith("harborframework/terminal-bench:")]
-    assert len(ecr_images) == 54
+    assert len(ecr_images) == 52
     assert len(verifier_images) == 66
 
 

@@ -544,14 +544,30 @@ class TerminalBenchBenchmark(ValsBenchmarkService):
             images[service] = image
         return images
 
+    @staticmethod
+    def _dockerfile_has_non_root_user(dockerfile: Path) -> bool:
+        if not dockerfile.is_file():
+            return False
+        final_user: str | None = None
+        for raw_line in dockerfile.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(None, 1)
+            if len(parts) == 2 and parts[0].upper() == "USER":
+                final_user = parts[1].strip().split(":", 1)[0]
+        return final_user is not None and final_user not in ("root", "0")
+
     def _compose_source(self, task_id: str, dataset: str | None) -> ComposeSource | None:
         if self._dataset_spec(dataset).image_manifest is None:
             return None
         sidecars = self._compose_sidecar_images(task_id, dataset)
         task = self.get_dataset(dataset)[task_id]
         agent_user = task.get("task_definition", {}).get("agent", {}).get("user")
-        has_compose_file = (self._task_dir(task_id, dataset) / "environment" / "docker-compose.yaml").is_file()
-        if not sidecars and not has_compose_file and not agent_user:
+        env_dir = self._task_dir(task_id, dataset) / "environment"
+        has_compose_file = (env_dir / "docker-compose.yaml").is_file()
+        has_non_root_user = self._dockerfile_has_non_root_user(env_dir / "Dockerfile")
+        if not sidecars and not has_compose_file and not agent_user and not has_non_root_user:
             return None
         return compose_runtime_source(task_id, self._task_image(task_id, dataset), sidecars)
 

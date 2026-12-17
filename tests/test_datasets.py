@@ -147,7 +147,7 @@ def test_terminal_bench_4_retrieves_every_task_and_preserves_runtime_features(da
     assert len(responses) == 66
     assert all(isinstance(response.source, (ComposeSource, ImageSource)) for response in responses)
     compose_count = sum(isinstance(response.source, ComposeSource) for response in responses)
-    assert compose_count == (12 if dataset == "terminal-bench-4.1" else 11)
+    assert compose_count == 14
     manifest = benchmark._image_manifest(dataset)  # pyright: ignore[reportPrivateUsage]
     assert manifest["dataset"] == dataset
     assert all(

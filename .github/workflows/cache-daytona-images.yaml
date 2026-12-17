@@ -42,11 +42,12 @@ jobs:
       - name: List digest-pinned dataset images
         id: list
         env:
+          DATASET: ${{ inputs.dataset }}
           TB4_ECR_REGISTRY: ${{ inputs.ecr_registry }}
         run: |
           images=$(uv run python scripts/list_cache_images.py \
-            --dataset "${{ inputs.dataset }}" \
-            --ecr-registry "${{ inputs.ecr_registry }}")
+            --dataset "$DATASET" \
+            --ecr-registry "$TB4_ECR_REGISTRY")
           {
             echo "images<<EOF"
             echo "$images"
